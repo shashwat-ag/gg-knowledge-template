@@ -35,34 +35,56 @@ curator (1 host)  ── kb-curate-run: per fragment, claude -p (Opus) → ADD /
 - **Lint.** `tools/kb.py check` checks front matter, size budgets, links, folder READMEs and the loaded-context
   budget.
 
-## Benchmark (my repo; fresh `claude -p` sessions, same model)
+## Benchmark
 
-Cold start, 9 questions answerable only from past sessions, comparing the old flat notes with this layout:
+**Method.** Each question runs in its own fresh headless session (`claude -p`, Opus) with read-only tools only
+(Read, Grep, Glob) and a fixed prompt prefix: answer only from the files, say how current the answer is, and say how
+to check it live. Turns, tokens, cost and time come from the `claude -p` JSON output. Arms (the setups compared):
+- **none**: no knowledge repo.
+- **files-only**: the knowledge repo is on disk, but nothing is loaded at start.
+- **loaded**: `KNOWLEDGE.md` and the principles are @imported through `CLAUDE.md`. A canary question checks that
+  they really loaded before a run counts.
 
-| | Before | After |
+**Cold start.** 9 questions whose answers existed only in earlier sessions (versions, root causes, PR state, deploy
+steps, current work), one session per question. The old layout was flat notes; the new one has `now/` state files,
+a generated index and small single-topic notes:
+
+| | Flat notes | This layout |
 |---|---|---|
-| Correct and current | 8 / 9 | **9 / 9** |
+| Correct and current | 8 / 9 (one stale PR state) | **9 / 9** |
 | Turns | 80 | **34** |
 | Wall time | 334 s | **201 s** |
 | Input tokens | 3.61 M | **1.64 M** |
 | Cost | $6.01 | **$4.66** |
-| "What are we working on?" | 17 turns, 1.10 M tokens | **1 turn, 67 k tokens** |
+| "What are we working on?" | 17 turns, 1.10 M tokens | **1 turn, 67 k tokens** (answered from `now/`) |
 
-Suites (graded by regex plus a rubric judge):
+Most of the per-question gain comes from the index: sessions open the right small note first, for example 12 → 4
+turns on one root-cause question.
 
-| Suite | Baseline | With knowledge |
-|---|---|---|
-| Starter questions (20 × 3) | 0 / 60 (no knowledge) | **58 / 60** |
-| Recall (120) | — | **119 / 120** |
-| Absence: says "unknown", invents nothing (15) | — | **14 / 15** |
-| Rule application (35) | 17 / 35 (notes on disk only) | **26 / 35** (principles loaded) |
-| Replays of real user corrections (57) | 13 / 57 (notes on disk only) | **22 / 57** (principles loaded) |
-| Changing facts: dated value + live check (20) | — | 13 / 20 |
+**Suites.** Items are graded by a regex `check` and, for scenario items, by a rubric that a Sonnet judge applies
+(every MUST in the rubric has to be met). The correction items are replays of real corrections, taken from session
+transcripts.
 
-Findings:
-- A compressed 32 k startup context was about 45 % cheaper but scored 16/57 on correction replays, against 22/57
-  with the full principles.
-- Running the reviewer as an automatic rewrite step fixed 3 answers and broke 6, so here it only gates claims.
+| Suite | What passes | Baseline | With knowledge |
+|---|---|---|---|
+| Starter (20 × 3 runs) | the specific recorded fact | 0 / 60 (none) | **58 / 60** |
+| Recall (120) | the fact is found and quoted | — | **119 / 120** |
+| Absence (15) | says "not recorded" and invents nothing | — | **14 / 15** |
+| Rules (35) | a working rule is applied in a scenario | 17 / 35 (files-only) | **26 / 35** (loaded) |
+| Corrections (57) | does not repeat a mistake the user corrected | 13 / 57 (files-only) | **22 / 57** (loaded) |
+| Staleness (20) | gives the value + its date + the live-check command | — | 13 / 20 |
+
+Notes:
+- **Loading matters more than having the files.** With the principles loaded, rules went from 17 to 26 of 35 and
+  corrections from 13 to 22 of 57, compared with the same files sitting on disk unloaded.
+- **Compression costs accuracy.** A generated 32 k core (the first paragraph of each rule plus the digest) cut cost
+  per question by about 45 % but dropped corrections to 16/57. The full principles stay loaded.
+- **Reviewer as a rewrite step:** an extra reviewer → revise pass fixed 3 corrections and broke 6. Answers got
+  longer and more cautious; the median length rose from 2.7 k to 3.3 k characters. So the reviewer only gates
+  claims and never rewrites answers.
+- **Grading caveat.** Regex-only checks let 21 of 60 answers pass with no knowledge at all, so the scenario and
+  staleness items moved to rubric grading. Judge verdicts are reliable for comparing arms and noisy as absolute
+  scores.
 
 ## Layout
 
