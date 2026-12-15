@@ -1,0 +1,8 @@
+.DS_Store
+*.tmp
+__pycache__/
+
+# generated locally on every session start: never committed
+INDEX.md
+now/DIGEST.md
+library/*/map.md

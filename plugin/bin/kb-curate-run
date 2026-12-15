@@ -1,0 +1,13 @@
+#!/bin/bash
+# Curator run: runs kb_curate only when inbox/ has fragments, then refreshes the digest.
+# The curator is the only writer of shared notes. Run it by hand (`kb-curate-run`) or from a scheduler the user
+# approves. Log: ~/.gg-state/curator.log
+export PATH="$HOME/.local/bin:$HOME/miniforge3/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH"
+G="${GG_KNOWLEDGE:-$(cd "$(dirname "$(realpath "$0")")/../.." && pwd)}"
+mkdir -p "$HOME/.gg-state"
+git -C "$G" pull -q --rebase 2>/dev/null
+n=$(ls "$G/inbox/"*.md 2>/dev/null | grep -vc curation-log)
+[ "${n:-0}" -gt 0 ] || { echo "no fragments to curate"; exit 0; }
+echo "== $(date '+%F %T') $n fragment(s)" | tee -a "$HOME/.gg-state/curator.log"
+cd /tmp && python3 "$G/plugin/bin/kb_curate.py" --repo "$G" --limit 20 2>&1 | tee -a "$HOME/.gg-state/curator.log"
+python3 "$G/tools/gen_digest.py" "$G" >/dev/null 2>&1

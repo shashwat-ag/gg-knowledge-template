@@ -1,0 +1,34 @@
+#!/bin/bash
+# knowledge-repo pre-commit (installed by hooks/session-start.sh as core.hooksPath=hooks/git).
+# now/<stream>.md is STATE, not a log. A staged now/ file must be <= 80 lines, <= 6000 characters, no line over 400
+# characters (limits in tools/kb.py), and carry today's `updated:` date, so the writer rewrote it (and its summary)
+# instead of appending a dated entry. Without this, now/ files drift into logs and blow the always-loaded budget.
+# Bypass for tooling only: GG_NOW_GUARD=0.
+[ "${GG_NOW_GUARD:-1}" = 0 ] && exit 0
+today=$(date +%F)
+bad=""
+while IFS= read -r f; do
+    case "$f" in now/*.md) ;; *) continue ;; esac
+    blob=$(git show ":$f" 2>/dev/null) || continue
+    n=$(printf '%s\n' "$blob" | wc -l)
+    upd=$(printf '%s\n' "$blob" | sed -n '2,12s/^updated: *\([0-9-]*\).*/\1/p' | head -1)
+    why=""
+    [ "$n" -gt 80 ] && why="$n lines (max 80)"
+    big=$(printf '%s\n' "$blob" | python3 "$(git rev-parse --show-toplevel)/tools/kb.py" budget --now-stdin 2>/dev/null)
+    [ -n "$big" ] && why="${why:+$why; }$big"
+    [ "$upd" != "$today" ] && why="${why:+$why; }updated: '$upd' is not today ($today)"
+    [ -n "$why" ] && bad="$bad$f — $why"$'\n'
+done < <(git diff --cached --name-only --diff-filter=AM)
+# Everything loaded every session, as a warning (per-file limits above are what refuse a commit).
+if [ -z "$bad" ]; then
+    python3 "$(git rev-parse --show-toplevel)/tools/kb.py" budget --total 2>/dev/null | grep OVER | sed 's/^ */[gg-knowledge] WARNING: /' >&2
+    exit 0
+fi
+{
+echo "[now-guard] REFUSED — now/ files are state, not logs:"
+printf '%s' "$bad" | sed 's/^/[now-guard]   /'
+echo "[now-guard] Rewrite the lines that are no longer true (don't append a dated entry), keep <= 80 lines / 6000 chars /"
+echo "[now-guard] 400 chars per line, refresh 'summary:' and set 'updated: $today'. A now/ line = the state + a link; the"
+echo "[now-guard] evidence (hashes, test counts, review points) and old state go into the project's notes/history."
+} >&2
+exit 1

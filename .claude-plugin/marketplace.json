@@ -1,0 +1,8 @@
+{
+  "name": "gg",
+  "description": "Personal knowledge plugin for Claude Code (this repo).",
+  "owner": {"name": "shashwat-ag"},
+  "plugins": [
+    {"name": "gg", "source": "./plugin", "description": "Knowledge system: capture, curator, search, readers, reviewer."}
+  ]
+}

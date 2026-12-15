@@ -1,0 +1,6 @@
+{
+  "name": "gg",
+  "version": "0.1.0",
+  "description": "Personal knowledge for Claude Code: fragment capture + curator, note search, read-only reader agents, opposition-review gate, note-edit guard.",
+  "author": {"name": "shashwat-ag"}
+}
